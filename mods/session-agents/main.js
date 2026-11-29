@@ -159,8 +159,9 @@ export default class Agents extends View {
   }
 
   // Live sub-agents of `addr`, depth first, each with the tree lines in front of it.
+  // `all`: terminals(), or a map parent -> its live children built once per draw.
   tree(all, addr, lead = []) {
-    const kids = all.filter((k) => k.parent === addr && k.state === "live");
+    const kids = all instanceof Map ? all.get(addr) ?? [] : all.filter((k) => k.parent === addr && k.state === "live");
     return kids.flatMap((k, i) => {
       const last = i === kids.length - 1;
       return [
@@ -217,12 +218,15 @@ export default class Agents extends View {
     let list = agents().filter((a) => (a.address.includes("/") ? a.address.split("/")[0] : null) === view);
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
+    // Each parent's live children, worked out once (tree() was a pass over every terminal per agent).
+    const kidsOf = new Map();
+    for (const k of all) if (k.parent && k.state === "live") { const l = kidsOf.get(k.parent); l ? l.push(k) : kidsOf.set(k.parent, [k]); }
     const shown = focused()?.agent;
     const now = Date.now();
     this.track(list, now);
     this.hold(list);
     const byPriority = sort.id === "priority";
-    const urgency = new Map(list.map((a) => [a.address, Math.max(this.rank(a), ...this.tree(all, a.address).map((s) => RANK[kidStatus(s.t, this.listed)] ?? 0))]));
+    const urgency = new Map(list.map((a) => [a.address, Math.max(this.rank(a), ...this.tree(kidsOf, a.address).map((s) => RANK[kidStatus(s.t, this.listed)] ?? 0))]));
     const rankOf = (a) => urgency.get(a.address);
     if (byPriority) list = [...list].sort((x, y) => rankOf(y) - rankOf(x) || this.since(y) - this.since(x) || y.seq - x.seq);
     this.prunePins(all);
@@ -232,7 +236,7 @@ export default class Agents extends View {
     setAgentOrder(list.map((a) => a.address));
 
     const withKids = (a, i) => {
-      const subs = collapsed ? [] : this.tree(all, a.address);
+      const subs = collapsed ? [] : this.tree(kidsOf, a.address);
       const r = row(a, i, subs);
       if (this.folded.has(a.address)) return [r];
       return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
@@ -267,10 +271,17 @@ export default class Agents extends View {
     // A row reads "space \u00b7 detail": the detail is a tab someone named or the
     // agent's own title, never an automatic tab number unless two rows would
     // otherwise read the same.
-    const tabs = spaces().flatMap(s => s.tabs);
+    // One read of the tabs and panes for every row (lead() read every pane twice per agent).
+    const tabs = new Map(spaces().flatMap(s => s.tabs).map((tab) => [tab.id, tab]));
+    const paneByTab = new Map();
+    for (const p of panes()) if (p.terminal) { const l = paneByTab.get(p.tab); l ? l.push(p) : paneByTab.set(p.tab, [p]); }
+    const labels = new Map();
     const label = (a) => {
-      const tab = tabs.find(tab => tab.id === a.tab);
-      return tab ? title(tab, lead(tab)) : a.title || a.program?.name || "";
+      if (labels.has(a.address)) return labels.get(a.address);
+      const tab = tabs.get(a.tab);
+      const v = tab ? title(tab, lead(tab, paneByTab.get(tab.id) ?? [])) : a.title || a.program?.name || "";
+      labels.set(a.address, v);
+      return v;
     };
     const detail = new Map(list.map(a => [a.address, /^\d+$/.test(label(a)) ? null : label(a)]));
     const seen = {};

@@ -2,6 +2,12 @@
 
 The update window in the app shows the release notes of the newest release; they are written from this file.
 
+## v0.5.2
+
+- **Smoother after sleep and with many agents:** the sidebar does much less work each time the window redraws, which matters most when a computer wakes and every machine reconnects at once.
+  - Agents list: one pass over the panes and terminals per draw instead of two per agent (about 20 ms → 4 ms a draw with ~70 agents).
+  - Spaces list: a place's git is read with one command instead of three, so after a wake each computer gets a third of the requests; its once-a-second check no longer re-reads its own keys.
+
 ## v0.5.1
 
 - **Sidebar error fixed:** the spaces list sometimes showed "This view could not be re-rendered; showing the last version that worked (interrupted)". Its background check ran four times a second and, for every space, searched every pane again; it now runs once a second, looks each tab's folder up once per pass, and reads the spaces and panes once per draw. Its slowest pass went from 120 ms to 26 ms.
