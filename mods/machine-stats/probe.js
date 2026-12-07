@@ -1,5 +1,6 @@
 // The shell that reads one machine: POSIX sh, macOS and Linux. Prints key=value lines;
 // big numbers through printf %.0f (mawk prints them in exponent form otherwise).
+// In awk, a bare `>` in a printf argument is output redirection: parenthesise comparisons.
 export const PROBE = String.raw`
 PATH=/usr/sbin:/usr/bin:/sbin:/bin:$PATH
 os=$(uname -s); echo "os=$os"
@@ -20,7 +21,7 @@ else
   echo "uptime=$(cut -d. -f1 /proc/uptime)"
   a=$(head -1 /proc/stat); sleep 1; b=$(head -1 /proc/stat)
   echo "$a
-$b" | awk '{idle=$5+$6; tot=0; for(i=2;i<=NF;i++) tot+=$i; if (NR==1){i0=idle;t0=tot} else {dt=tot-t0; printf "cpu=%.1f\n", dt>0 ? 100*(1-(idle-i0)/dt) : 0}}'
+$b" | awk '{idle=$5+$6; tot=0; for(i=2;i<=NF;i++) tot+=$i; if (NR==1){i0=idle;t0=tot} else {dt=tot-t0; printf "cpu=%.1f\n", (dt>0 ? 100*(1-(idle-i0)/dt) : 0)}}'
   d=/
 fi
 df -kP $d | awk 'NR==2{printf "disktotal=%.0f\ndiskused=%.0f\n", $2*1024, ($2-$4)*1024}'

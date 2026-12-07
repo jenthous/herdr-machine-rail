@@ -2,6 +2,11 @@
 
 The update window in the app shows the release notes of the newest release; they are written from this file.
 
+## v0.5.3
+
+- **View screen:** right-click another computer's tile → "View screen" (`화면 보기`). A Mac opens in Screen Sharing; a Linux computer with xrdp opens in Windows App and goes back to the desktop already running there instead of starting a second one (a second GNOME for the same user shows only a blank background). Host and user come from your ssh config; the apps ask for the password.
+- **Machine Stats on Linux:** CPU use shows again (it read 0% on every Linux computer).
+
 ## v0.5.2
 
 - **Smoother after sleep and with many agents:** the sidebar does much less work each time the window redraws, which matters most when a computer wakes and every machine reconnects at once.

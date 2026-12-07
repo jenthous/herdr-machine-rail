@@ -35,7 +35,7 @@ import { latestCore, checkCore, localCore, behind, updateCore } from "./core.js"
 // Release check: the header shows "Update Machine Rail" when a newer release is out.
 const UPDATER = makeUpdater({
   repo: "jenthous/herdr-machine-rail",
-  version: "0.5.2",
+  version: "0.5.3",
   key: "machine-rail.update",
   mod: "machine-switch",
   name: "Machine Rail",
@@ -670,11 +670,44 @@ export default class MachineSwitch extends View {
           ]),
       )
       .when(group, (el) => el.child(this.item(t, "ms-icon", T("changeIcon"), () => { close(); this.openIcon(m.key); })))
+      .when(group && m.key !== LOCAL, (el) => el.child(this.item(t, "ms-screen", this.screenBusy ? T("screenOpening") : T("screen"), () => this.openScreen(m.key, close))))
       .child(div().h(1).mx(6).my(2).bg(t.border))
       .child(this.item(t, "ms-up", group ? T("up") : T("left"), () => this.move(-1)))
       .child(this.item(t, "ms-down", group ? T("down") : T("right"), () => this.move(1)))
       .child(div().h(1).mx(6).my(2).bg(t.border))
       .child(this.item(t, "ms-manage", T("manageSessions"), () => { close(); run("mod.open", { name: "sessions" }); }, "⌘⇧S"));
+  }
+
+  // "View screen": the machine's whole desktop in another app. A Mac opens in Screen
+  // Sharing (vnc://user@host); Linux (xrdp) opens a .rdp file in Windows App. Host and
+  // user come from `ssh -G <target>`, the OS from `uname` over ssh.
+  openScreen(key, close) {
+    const list = this.entries.filter((e) => (e.host || e.target || e.name) === key);
+    const e = list.find((x) => !x.session) ?? list[0];
+    if (!e) return;
+    this.screenBusy = true;
+    const script = [
+      't="$1"',
+      'h=$(ssh -G "$t" 2>/dev/null | awk \'/^hostname /{print $2}\')',
+      'u=$(ssh -G "$t" 2>/dev/null | awk \'/^user /{print $2}\')',
+      // uname, then (Linux) the xrdp backend of the person's running desktop, so the
+      // connection goes back to it: a second GNOME for the same user draws only its
+      // background. xrdp picks the ini section named by the RDP domain.
+      'r=$(ssh -o BatchMode=yes -o ConnectTimeout=8 "$t" \'uname; me=$(id -un); if pgrep -u "$me" -x Xvnc >/dev/null; then echo Xvnc; elif pgrep -u "$me" -f "Xorg :[0-9]+ .*xrdp" >/dev/null; then echo Xorg; fi\' 2>/dev/null)',
+      'os=$(printf "%s\\n" "$r" | sed -n 1p); kind=$(printf "%s\\n" "$r" | sed -n 2p)',
+      'if [ "$os" = Linux ]; then',
+      '  f="${TMPDIR:-/tmp}/herdr-screen-$t.rdp"',
+      '  printf "full address:s:%s\\nusername:s:%s\\nscreen mode id:i:1\\n" "$h" "$u" > "$f"',
+      '  [ -n "$kind" ] && printf "domain:s:%s\\n" "$kind" >> "$f"',
+      '  open -a "Windows App" "$f" 2>/dev/null || open "$f"',
+      'else',
+      '  open "vnc://$u@$h"',
+      'fi',
+      'echo "$os"',
+    ].join("\n");
+    exec("sh", ["-c", script, "sh", e.target || e.name], { timeout: 20000 })
+      .catch(() => null)
+      .finally(() => { this.screenBusy = false; close(); });
   }
 
   // ---- the icon editor (props.iconFor: a tile's key) ----

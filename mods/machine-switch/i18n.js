@@ -40,6 +40,8 @@ const STR = {
     down: "Move down",
     left: "Move left",
     right: "Move right",
+    screen: "View screen",
+    screenOpening: "Opening screen…",
     // sessions window
     noAnswer: "no answer",
     newSessionPlaceholder: "New session name (letters, digits, - _ .)",
@@ -125,6 +127,8 @@ const STR = {
     down: "아래로",
     left: "왼쪽으로",
     right: "오른쪽으로",
+    screen: "화면 보기",
+    screenOpening: "화면 여는 중…",
     noAnswer: "응답이 없습니다",
     newSessionPlaceholder: "새 세션 이름 (영문, 숫자, - _ .)",
     sessionExists: (n) => `${n} 세션은 이미 있습니다`,
