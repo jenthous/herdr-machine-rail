@@ -3,6 +3,8 @@
 // Clone of Herdr's `menu`: a space's menu also picks its color, from six swatches or any color
 // in the picker behind + (shared
 // "space.colors", the stripe in session-spaces; NO_COLOR for none).
+// A space's menu also has "Later" (나중에 하기): shared "space.later" { [space id]: when, ms },
+// which session-spaces, session-agents and machine-switch read to quiet that space.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead.
 
@@ -77,6 +79,7 @@ function items(p, git) {
         ["Rename", "space.rename", { id: tg.id }],
         ...(git ? [["New worktree", "worktree", { space: tg.id, action: "new" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : []),
         ...(git === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []),
+        (shared("space.later") ?? {})[tg.id] ? ["지금 하기", "later", { id: tg.id, on: false }] : ["나중에 하기", "later", { id: tg.id, on: true }],
         ["Close", "space.close", { id: tg.id }],
       ];
     default:
@@ -92,7 +95,7 @@ function items(p, git) {
 }
 
 function menuIcon(command) {
-  const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
+  const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "later" ? "clock" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
 
@@ -132,7 +135,12 @@ export default class Menu extends View {
     const it = items(props(), this.git)[i];
     if (!it) return;
     closeOverlay(props()?.overlay);
-    if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
+    if (it[1] === "later") {
+      const later = { ...(shared("space.later") ?? {}) };
+      if (it[2].on) later[it[2].id] = Date.now();
+      else delete later[it[2].id];
+      setShared("space.later", later);
+    } else if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
     else run(it[1], it[2]);
   }
 

@@ -1,5 +1,7 @@
 // Agents in grouped or priority views; parents take their most urgent sub-agent's place.
 // A viewed done agent stays in Done until left.
+// Agents of spaces put off with "나중에 하기" (shared "space.later", the space menu) go
+// last, under "나중에", and last in agent.next's order too.
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -231,7 +233,9 @@ export default class Agents extends View {
     if (byPriority) list = [...list].sort((x, y) => rankOf(y) - rankOf(x) || this.since(y) - this.since(x) || y.seq - x.seq);
     this.prunePins(all);
     const pinned = this.pins.map((p) => list.find((a) => a.address === p)).filter(Boolean);
-    const rest = list.filter((a) => !this.pins.includes(a.address));
+    const later = shared("space.later") ?? {};
+    const unpinned = list.filter((a) => !this.pins.includes(a.address));
+    const rest = [...unpinned.filter((a) => !later[a.space]), ...unpinned.filter((a) => later[a.space])];
     list = [...pinned, ...rest];
     setAgentOrder(list.map((a) => a.address));
 
@@ -370,9 +374,10 @@ export default class Agents extends View {
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", status: null, members: pinned }] : [];
     for (const a of rest) {
       const r = rankOf(a) || RANK.idle;
-      const id = byPriority ? `sec-${r}` : `sp-${a.space}`;
+      const off = Boolean(later[a.space]);
+      const id = off && byPriority ? "sec-later" : byPriority ? `sec-${r}` : `sp-${a.space}`;
       if (groups.at(-1)?.id === id) groups.at(-1).members.push(a);
-      else groups.push({ id, label: byPriority ? SECTION[r] : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, members: [a] });
+      else groups.push({ id, label: off ? (byPriority ? "나중에" : `${a.space_name || ""} · 나중에`) : byPriority ? SECTION[r] : a.space_name || "", status: off ? null : byPriority ? SECTION_STATUS[r] : null, members: [a] });
     }
 
     // A group's header; it folds the group. Folded, it says how many and the most urgent state.

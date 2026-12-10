@@ -14,13 +14,19 @@
 // shown in one (`hc run --bg --no-parent`, a script started outside Herdr), on
 // the shown machine entry; a click peeks at one (terminal.peek: keep-as-tab there).
 //
+// "Later" (나중에 하기, the space menu): shared "space.later" { [space id]: when, ms }. Those
+// spaces go to the bottom under a "나중에" line, dimmed, their state in grey, with how
+// long ago they were put off: hours (at least 1h), from a day on days.
+// A new chat there lifts it: one of its agents starts working again (a message was
+// sent), or a new agent starts in it (see wake).
+//
 // Keys (keys.json): session-spaces.next / prev / go:N move through the spaces as
 // this list shows them, top to bottom (only the chosen machine entry's with
 // machine-switch; Herdr's space.next goes through every machine's).
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, terminals, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, appHome, readTextFile, nextCommand } from "herdr";
+import { agents, spaces, machines, panes, terminals, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, appHome, readTextFile, nextCommand } from "herdr";
 import * as Linear from "./linear.js";
 
 function find(node, id) {
@@ -87,6 +93,25 @@ export function glyph(status) {
   return status === "blocked" || status === "done" ? "●" : "·";
 }
 
+const later = () => shared("space.later") ?? {};
+
+// Later spaces after the rest, each machine's own order kept. A worktree moved away
+// from its checkout loses its ├─.
+function laterLast(rows) {
+  const l = later();
+  const now = rows.filter((r) => !l[r.w.id]);
+  const after = rows.filter((r) => l[r.w.id]).map((r) => ({ ...r, tree: null, later: true }));
+  const out = [...now];
+  if (after.length) out.push({ divider: true, w: { id: `later-${after[0].w.machine ?? "local"}`, machine: after[0].w.machine ?? null } }, ...after);
+  return out;
+}
+
+// How long a space has been put off: "1h" at least, "23h", then "1d".
+function since(ms) {
+  const h = Math.max(1, Math.floor((Date.now() - ms) / 3600000));
+  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
+}
+
 export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
@@ -108,6 +133,7 @@ export default class Spaces extends View {
     this.pressed = null;
     this.over = null;
     this.machines = [];
+    this.seen = null; // agent address -> its status at the last tick, for wake()
     this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
     // Whether the Linear mod is installed, for where a chip click opens the issue.
     readTextFile(`${appHome()}/mods/linear/mod.json`).then((f) => { this.hasLinearMod = Boolean(f); }, () => {});
@@ -117,6 +143,8 @@ export default class Spaces extends View {
     // `git status` walks the whole tree, on another machine a process there:
     // only when its answer could have changed (see `due`).
     cx.timer.every(1000, (cx) => this.checkNew(cx));
+    // The "1h" on later spaces moves on: a redraw a minute, only while some are put off.
+    cx.timer.every(60000, (cx) => { if (Object.keys(shared("space.later") ?? {}).length) cx.notify(); });
     cx.spawn(async (cx) => {
       for (;;) {
         let c;
@@ -130,7 +158,7 @@ export default class Spaces extends View {
 
   // The spaces as listed, top to bottom: the chosen entry's, or every unfolded machine's.
   listed() {
-    const rows = this.ordered();
+    const rows = this.ordered().filter((r) => !r.divider);
     if (switched()) {
       const view = shared("machine.view") ?? null;
       return rows.filter((r) => (r.w.machine ?? null) === view).map((r) => r.w);
@@ -151,7 +179,35 @@ export default class Spaces extends View {
     if (target && !target.active) run("space.select", { id: target.id });
   }
 
+  // Later spaces wake when a new chat comes in: an agent there turns to working from
+  // anything else, or a new agent appears there. Not on the first look, and a new
+  // address only counts on a machine whose agents were already listed (a machine
+  // coming back lists all its agents at once).
+  wake() {
+    const list = agents();
+    const prev = this.seen;
+    this.seen = new Map(list.map((a) => [a.address, a.status]));
+    const l = shared("space.later") ?? {};
+    if (!prev || !Object.keys(l).length) return;
+    const machineOf = (a) => (a.includes("/") ? a.split("/")[0] : "");
+    const known = new Set([...prev.keys()].map(machineOf));
+    const woke = new Set();
+    for (const a of list) {
+      if (!l[a.space]) continue;
+      const before = prev.get(a.address);
+      const fresh = before === undefined && known.has(machineOf(a.address));
+      const started = before !== undefined && before !== "working" && a.status === "working";
+      if (fresh || started) woke.add(a.space);
+    }
+    if (!woke.size) return;
+    const next = { ...l };
+    for (const id of woke) delete next[id];
+    setShared("space.later", next);
+    return true;
+  }
+
   checkNew(cx) {
+    if (this.wake()) cx.notify();
     const now = Date.now();
     const sp = spaces();
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
@@ -332,7 +388,8 @@ export default class Spaces extends View {
       const kids = list.filter((k) => nested(k) && k.g.repo === r.g.repo);
       kids.forEach((k, n) => out.push({ ...k, tree: n === kids.length - 1 ? "└─" : "├─" }));
     }
-    return out;
+    const machinesIn = [...new Set(out.map((r) => r.w.machine ?? null))];
+    return machinesIn.flatMap((m) => laterLast(out.filter((r) => (r.w.machine ?? null) === m)));
   }
 
   // A "+ New space" row for a machine with none (null: this computer).
@@ -351,7 +408,7 @@ export default class Spaces extends View {
   chosen(t, collapsed, sp, ps) {
     const view = shared("machine.view") ?? null;
     const rows = this.ordered(sp, ps).filter((r) => (r.w.machine ?? null) === view);
-    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
+    const draw = (r) => (r.divider ? this.laterLine(r, t, collapsed) : collapsed ? this.compact(r, t) : this.row(r, t));
     const machine = view && this.machines.find((k) => k.name === view);
     if (view && machine && machine.state !== "connected")
       return [div().h(28).flex_none().px(8).text_size(12).text_color(t.dim).child(machine.state.replace(/_/g, " "))];
@@ -364,7 +421,7 @@ export default class Spaces extends View {
   // A header folds its machine (kept in localStorage) and has a + for a space there.
   all(t, collapsed, sp, ps) {
     const rows = this.ordered(sp, ps);
-    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
+    const draw = (r) => (r.divider ? this.laterLine(r, t, collapsed) : collapsed ? this.compact(r, t) : this.row(r, t));
     const remote = [...new Set([...rows.map((r) => r.w.machine).filter(Boolean), ...this.machines.map((m) => m.name)])].sort();
     if (!remote.length) return rows.length ? rows.map(draw) : [this.newRow(t, collapsed, null)];
     return [null, ...remote].flatMap((m) => {
@@ -444,8 +501,16 @@ export default class Spaces extends View {
     return slot.child(div().size(7).rounded(4).border(1.5).border_color(t.idle ?? t.dim));
   }
 
-  row({ w, i, g, tree }, t) {
+  // The line over a machine's later spaces.
+  laterLine(r, t, collapsed) {
+    return h_flex().id(r.w.id).h(24).mt(6).flex_none().px(8).gap(6).items_center().text_size(11).text_color(t.dim)
+      .child(svg("mods/workspace-chrome/clock.svg").size(11).flex_none())
+      .when(!collapsed, (el) => el.child("나중에").child(div().flex_1().h(1).bg(t.border)));
+  }
+
+  row({ w, i, g, tree, later }, t) {
     const on = w.active;
+    const off = later ? (shared("space.later") ?? {})[w.id] : null;
     const color = (shared("space.colors") ?? {})[w.id];
     const hex = !color || color === NO_COLOR ? null : color.startsWith("#") ? color : (MARK[color] ?? t[color]);
     // The space's color: a thin stripe on the left edge (not on worktrees, under their checkout).
@@ -462,6 +527,7 @@ export default class Spaces extends View {
       .rounded(8)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .when(Boolean(later) && !on, (el) => el.opacity(0.55))
       .when(!tree && Boolean(fill), (el) => el.child(div().absolute().left(2).top(8).bottom(8).w(3).rounded(2).bg(fill)))
       .when(this.pressed === i && this.over !== i, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === i && this.pressed !== i, (el) => el.child(
@@ -496,14 +562,15 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22))
-          .child(this.statusMark(w.status, t))
+          .child(this.statusMark(w.status, later ? { ...t, working: t.dim, blocked: t.dim, done: t.dim } : t))
           .when(Boolean(st), (el) => el.child(this.issueChip(issue, st, t)))
           .child(div().flex_shrink(0).max_w(st ? 120 : 150).truncate().text_color(t.foreground).child(st ? withoutId(w.name, issue) : w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+          .when(typeof off === "number", (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(since(off)))),
       );
   }
 
-  compact({ w, i }, t) {
+  compact({ w, i, later }, t) {
     return h_flex()
       .id(`space-${w.id}`)
       .h(26)
@@ -514,7 +581,8 @@ export default class Spaces extends View {
       .hover((s) => s.bg(t.hover))
       .on_click(() => run("space.select", { id: w.id }))
       .child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1)))
-      .child(div().text_color(tone(t, w.status)).child(glyph(w.status)));
+      .when(Boolean(later), (el) => el.opacity(0.55))
+      .child(div().text_color(later ? t.dim : tone(t, w.status)).child(glyph(w.status)));
   }
 
   // Live terminals of the shown entry that no tab shows, directly or under a parent.

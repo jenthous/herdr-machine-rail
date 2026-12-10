@@ -2,6 +2,10 @@
 
 The update window in the app shows the release notes of the newest release; they are written from this file.
 
+## v0.5.4
+
+- **Later (나중에 하기):** right-click a space → "나중에 하기" to put it off. It moves to the bottom of the spaces list under a "나중에" line, dimmed, its state in grey, with how long it has waited (`1h` at least, from a day on `1d`). Its agents go last in the agents list (and in `agent.next`), and it stops raising the rail's counts and the session chips' dots. It comes back by itself when a new chat starts there (an agent in it starts working again, or a new agent starts in it), or with "지금 하기" in the same menu.
+
 ## v0.5.3
 
 - **View screen:** right-click another computer's tile → "View screen" (`화면 보기`). A Mac opens in Screen Sharing; a Linux computer with xrdp opens in Windows App and goes back to the desktop already running there instead of starting a second one (a second GNOME for the same user shows only a blank background). Host and user come from your ssh config; the apps ask for the password.

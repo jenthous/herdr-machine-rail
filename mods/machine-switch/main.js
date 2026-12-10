@@ -35,7 +35,7 @@ import { latestCore, checkCore, localCore, behind, updateCore } from "./core.js"
 // Release check: the header shows "Update Machine Rail" when a newer release is out.
 const UPDATER = makeUpdater({
   repo: "jenthous/herdr-machine-rail",
-  version: "0.5.3",
+  version: "0.5.4",
   key: "machine-rail.update",
   mod: "machine-switch",
   name: "Machine Rail",
@@ -94,9 +94,14 @@ function setPrefs(change) {
 }
 
 // The most urgent status among some spaces: blocked > done > working.
+// Spaces put off with "나중에 하기" (shared "space.later", the space menu) don't raise
+// a tile's counts or a chip's dot.
+const later = () => shared("space.later") ?? {};
+
 function urgent(list) {
   let best = null;
-  for (const s of list) if ((RANK[s.status] ?? 0) > (RANK[best] ?? 0)) best = s.status;
+  const l = later();
+  for (const s of list) if (!l[s.id] && (RANK[s.status] ?? 0) > (RANK[best] ?? 0)) best = s.status;
   return best;
 }
 const spacesOf = (name) => spaces().filter((s) => (s.machine ?? null) === name);
@@ -106,8 +111,10 @@ const spacesOf = (name) => spaces().filter((s) => (s.machine ?? null) === name);
 function tally(names) {
   const want = new Set(names);
   const n = { blocked: 0, done: 0 };
+  const l = later();
   for (const a of agents()) {
     if (!want.has(a.address.includes("/") ? a.address.split("/")[0] : null)) continue;
+    if (l[a.space]) continue;
     if (a.status === "blocked" || a.status === "error") n.blocked++;
     else if (a.status === "done") n.done++;
   }
