@@ -2,6 +2,10 @@
 
 The update window in the app shows the release notes of the newest release; they are written from this file.
 
+## Unreleased
+
+- **Orders progress under an agent:** a Claude session that uses the [orders](https://github.com/jenthous) Claude mod shows, under its row in the agents list, how far it is through what you asked: `▰▰▱▱▱ 1/3` and the next order. It counts the orders since the oldest one still open, the same count as the Claude prompt band, and the line goes away when none is open. The ledger (`~/.claude/orders/<session>.json`) is read on the viewed machine every 5 s; without the orders mod nothing changes.
+
 ## v0.5.4
 
 - **Later (나중에 하기):** right-click a space → "나중에 하기" to put it off. It moves to the bottom of the spaces list under a "나중에" line, dimmed, its state in grey, with how long it has waited (`1h` at least, from a day on `1d`). Its agents go last in the agents list (and in `agent.next`), and it stops raising the rail's counts and the session chips' dots. It comes back by itself when a new chat starts there (an agent in it starts working again, or a new agent starts in it), or with "지금 하기" in the same menu.

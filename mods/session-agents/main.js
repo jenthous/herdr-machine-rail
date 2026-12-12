@@ -2,10 +2,12 @@
 // A viewed done agent stays in Done until left.
 // Agents of spaces put off with "나중에 하기" (shared "space.later", the space menu) go
 // last, under "나중에", and last in agent.next's order too.
+// A Claude session with orders left (the orders Claude mod's ledger, ~/.claude/orders/
+// on the agent's machine) shows its progress under its row: ▰▰▱▱▱ 1/3 and the next order.
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, exec, hc, checking } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -53,6 +55,29 @@ const SORTS = [
   { id: "grouped", label: "Grouped by space", icon: "layers" },
 ];
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
+// Each live orders ledger on a machine, as its progress: the orders since the oldest
+// one still open (the count the Claude prompt band shows). Ledgers with nothing open
+// are left out. One small python run per refresh, on the viewed machine only.
+const LEDGERS = `
+import glob, json, os, time
+out = []
+for f in glob.glob(os.path.expanduser("~/.claude/orders/*.json")):
+    try:
+        if time.time() - os.path.getmtime(f) > 14 * 86400: continue
+        d = json.load(open(f))
+    except Exception:
+        continue
+    if d.get("ended") or not d.get("term"): continue
+    live = [o for o in d.get("orders", []) if o.get("state") != "dropped"]
+    opened = [o for o in live if o.get("state") == "open"]
+    if not opened: continue
+    since = min(o.get("at", 0) for o in opened)
+    total = len([o for o in live if o.get("at", 0) >= since])
+    out.append({"term": d["term"], "hc": d.get("hcSession") or "default", "at": d.get("updatedAt", 0),
+                "done": total - len(opened), "total": total, "next": opened[0].get("text", "")})
+print(json.dumps(out, ensure_ascii=False))
+`;
+const ORDERS_MS = 5000;
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 
@@ -78,6 +103,58 @@ export default class Agents extends View {
     this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}");
     this.pins = JSON.parse(localStorage.getItem("pins") ?? "[]");
     cx.timer.every(30000, (cx) => cx.notify());
+    this.progress = new Map(); // agent address → { done, total, next }
+    this.machines = null; // hc machine ls: [{ name, session }]
+    if (checking()) return;
+    cx.spawn(async (cx) => {
+      const r = await hc(["machine", "ls", "--json"]).catch(() => null);
+      try { this.machines = JSON.parse(r?.stdout ?? "{}").machines ?? []; } catch { this.machines = []; }
+      this.readOrders(cx);
+    });
+    cx.timer.every(ORDERS_MS, (cx) => this.readOrders(cx));
+  }
+
+  // Orders progress of the Claude sessions on the viewed machine, keyed by agent address.
+  readOrders(cx) {
+    if (this.reading || !this.machines || narrow()) return;
+    const view = shared("machine.view") ?? null;
+    const session = view ? this.machines.find((m) => m.name === view)?.session || "default" : "default";
+    this.reading = true;
+    cx.spawn(async (cx) => {
+      const next = new Map();
+      try {
+        const r = await exec("python3", ["-c", LEDGERS], { on: view, timeout: 8000 });
+        const got = JSON.parse(r.stdout || "[]").filter((l) => l.hc === session).sort((a, b) => a.at - b.at);
+        for (const l of got) next.set(view ? `${view}/${l.term}` : l.term, l);
+      } catch {}
+      this.reading = false;
+      const sig = (m) => [...m].map(([k, v]) => `${k}:${v.done}/${v.total}:${v.next}`).join("|");
+      if (sig(next) === sig(this.progress)) return;
+      this.progress = next;
+      cx.notify();
+    });
+  }
+
+  // The orders line under an agent's row: five cells, done/total, the next order.
+  ordersRow(t, a) {
+    const p = this.progress.get(a.address);
+    if (!p) return null;
+    const filled = Math.round((p.done / p.total) * 5);
+    return h_flex()
+      .id(`orders-${a.address}`)
+      .pl(33)
+      .pr(8)
+      .h(18)
+      .mt(-4)
+      .flex_none()
+      .items_center()
+      .gap(6)
+      .text_size(11)
+      .cursor_pointer()
+      .on_click(() => run("pane.focus", { pane: a.pane }))
+      .child(div().flex_none().text_color(t.working).child("\u25b0".repeat(filled) + "\u25b1".repeat(5 - filled)))
+      .child(div().flex_none().text_color(t.muted).child(`${p.done}/${p.total}`))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(p.next));
   }
 
   // Stamps agents whose state changed. Done and idle count as one: looking at a
@@ -242,8 +319,10 @@ export default class Agents extends View {
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(kidsOf, a.address);
       const r = row(a, i, subs);
-      if (this.folded.has(a.address)) return [r];
-      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
+      const o = collapsed ? null : this.ordersRow(t, a);
+      const head = o ? [r, o] : [r];
+      if (this.folded.has(a.address)) return head;
+      return [...head, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
     };
 
     // The fold chevron; folded, the count too, colored by the most urgent one.
