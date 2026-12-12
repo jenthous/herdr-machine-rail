@@ -3,7 +3,7 @@
 // Agents of spaces put off with "나중에 하기" (shared "space.later", the space menu) go
 // last, under "나중에", and last in agent.next's order too.
 // A Claude session with orders left (the orders Claude mod's ledger, ~/.claude/orders/
-// on the agent's machine) shows its progress under its row: ▰▰▱▱▱ 1/3 and the next order.
+// on the agent's machine) shows its progress under its row: a bar, 1/3 and the next order.
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -141,11 +141,11 @@ export default class Agents extends View {
     });
   }
 
-  // The orders line under an agent's row: five cells, done/total of one message, +N later messages, the next order.
+  // The orders line under an agent's row: a thin bar, done/total of one message, +N later messages, the next order.
   ordersRow(t, a) {
     const p = this.progress.get(a.address);
     if (!p) return null;
-    const filled = Math.round((p.done / p.total) * 5);
+    const W = 36;
     return h_flex()
       .id(`orders-${a.address}`)
       .pl(33)
@@ -158,7 +158,8 @@ export default class Agents extends View {
       .text_size(11)
       .cursor_pointer()
       .on_click(() => run("pane.focus", { pane: a.pane }))
-      .child(div().flex_none().text_color(t.working).child("\u25b0".repeat(filled) + "\u25b1".repeat(5 - filled)))
+      .child(div().w(W).h(4).flex_none().rounded(2).bg(t.border).overflow_hidden()
+        .child(div().h_full().rounded(2).bg(t.working).w(Math.max(p.done ? 3 : 0, Math.round((p.done / p.total) * W)))))
       .child(div().flex_none().text_color(t.muted).child(`${p.done}/${p.total}`))
       .when(p.more > 0, (el) => el.child(div().flex_none().text_color(t.dim).child(`+${p.more}`)))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(p.next));
