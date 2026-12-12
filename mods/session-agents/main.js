@@ -55,9 +55,10 @@ const SORTS = [
   { id: "grouped", label: "Grouped by space", icon: "layers" },
 ];
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
-// Each live orders ledger on a machine, as its progress: the orders since the oldest
-// one still open (the count the Claude prompt band shows). Ledgers with nothing open
-// are left out. One small python run per refresh, on the viewed machine only.
+// Each live orders ledger on a machine, as its progress through one message: the
+// orders of the oldest message with any still open (one message's orders share `at`),
+// and how many later messages still have open ones (+N), as the Claude prompt band
+// counts. Ledgers with nothing open are left out. One small python run per refresh, on the viewed machine only.
 const LEDGERS = `
 import glob, json, os, time
 out = []
@@ -71,10 +72,12 @@ for f in glob.glob(os.path.expanduser("~/.claude/orders/*.json")):
     live = [o for o in d.get("orders", []) if o.get("state") != "dropped"]
     opened = [o for o in live if o.get("state") == "open"]
     if not opened: continue
-    since = min(o.get("at", 0) for o in opened)
-    total = len([o for o in live if o.get("at", 0) >= since])
+    at = min(o.get("at", 0) for o in opened)
+    batch = [o for o in live if o.get("at", 0) == at]
+    left = [o for o in batch if o.get("state") == "open"]
+    more = len({o.get("at", 0) for o in opened if o.get("at", 0) != at})
     out.append({"term": d["term"], "hc": d.get("hcSession") or "default", "at": d.get("updatedAt", 0),
-                "done": total - len(opened), "total": total, "next": opened[0].get("text", "")})
+                "done": len(batch) - len(left), "total": len(batch), "more": more, "next": left[0].get("text", "")})
 print(json.dumps(out, ensure_ascii=False))
 `;
 const ORDERS_MS = 5000;
@@ -128,14 +131,14 @@ export default class Agents extends View {
         for (const l of got) next.set(view ? `${view}/${l.term}` : l.term, l);
       } catch {}
       this.reading = false;
-      const sig = (m) => [...m].map(([k, v]) => `${k}:${v.done}/${v.total}:${v.next}`).join("|");
+      const sig = (m) => [...m].map(([k, v]) => `${k}:${v.done}/${v.total}+${v.more}:${v.next}`).join("|");
       if (sig(next) === sig(this.progress)) return;
       this.progress = next;
       cx.notify();
     });
   }
 
-  // The orders line under an agent's row: five cells, done/total, the next order.
+  // The orders line under an agent's row: five cells, done/total of one message, +N later messages, the next order.
   ordersRow(t, a) {
     const p = this.progress.get(a.address);
     if (!p) return null;
@@ -154,6 +157,7 @@ export default class Agents extends View {
       .on_click(() => run("pane.focus", { pane: a.pane }))
       .child(div().flex_none().text_color(t.working).child("\u25b0".repeat(filled) + "\u25b1".repeat(5 - filled)))
       .child(div().flex_none().text_color(t.muted).child(`${p.done}/${p.total}`))
+      .when(p.more > 0, (el) => el.child(div().flex_none().text_color(t.dim).child(`+${p.more}`)))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(p.next));
   }
 
