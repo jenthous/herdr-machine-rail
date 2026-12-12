@@ -23,6 +23,7 @@ herdr-core runs separate sessions on one computer (`HC_SESSION`, `hc machine add
 - **Sessions window** (`⌘⇧S`). Per computer: every hc session, running or not, its live terminal count, its sidebar name and its spaces. Connect one (`hc machine add <target> --name <machine>-<session> --session <session>`), disconnect it (`hc machine rm`; its terminals keep running), or make a new one.
 - **Machine Stats** (`⌘⇧M`). A window, read only while it is open, every 5 s: per computer CPU, memory, swap, disk and load per core as colored cells (deeper with use, yellow from 75%, red from 90%). Click a row for its OS, uptime, sizes and five busiest processes. The footer names the busiest process anywhere and any memory or disk at 85% or more. `EN`/`한` (or `l`) switches its language.
 - **herdr-core updates.** A computer running an older hc than the newest release gets an `↑` on its tile, and its header shows `hc 0.1.18 → 0.1.19`: click twice to update it (`hc machine update`, after `hc update` here when this computer is behind too). Its terminals keep running.
+- **Orders (지시 장부), with Claude Code.** An optional Claude Code mod in `claude/orders` writes down what you ask a Claude session to do: each message you send is split into separate orders (by a small Haiku call), and the open ones go to Claude beside your next prompt. Claude marks one finished only with a note on what it did and how it checked (`mcp__orders__done`), hands one to another session (`assign`), or drops a misread one (`drop`). Above the prompt: `▰▰▱▱▱ 1/3 +2` and the next order; in the Agents list, a thin bar under that session's row. The bar counts one message's orders (`1/3`), and `+2` says two later messages still have open ones. Writing again confirms what Claude finished; open orders over 3 days old are put away. `⌘⇧J` (or `/orders`) opens the ledger window for the focused terminal's session: check off, reopen, send back (↺, Claude is asked to look again), drop. Korean only for now.
 - **Patch notes.** When a newer release is out, the header and the Machine Stats window show "Update Machine Rail"; it opens what changed and the prompt to give your agent. At most one check a day; "Stop checking" turns it off. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Language
@@ -43,6 +44,14 @@ The Machine Stats window also has its own switch (`EN`/`한`, or `l`); what you 
 
 Or ask the agent in your Herdr terminal: *"add herdr.dev/layouts/jenthous/herdr-machine-rail"*.
 
+**Orders (optional, Claude Code 2.1.275 or later).** The Herdr side (`mods/orders`, `⌘⇧J`) comes with the steps above; the Claude side installs at the prompt of a Claude Code session:
+
+```
+/plugin install orders --marketplace jenthous/herdr-machine-rail
+```
+
+Answer `y` to add the marketplace, pick a scope, then `/reload-plugins`. Without it the Agents list shows no bars and nothing else changes.
+
 ## Keys
 
 | Key | Does |
@@ -54,12 +63,14 @@ Or ask the agent in your Herdr terminal: *"add herdr.dev/layouts/jenthous/herdr-
 | (unbound) `machine-switch.icon` | change the current computer's icon |
 | `⌘⇧S` | Sessions window |
 | `⌘⇧M` | Machine Stats window |
+| `⌘⇧J` | Orders ledger (with the Claude mod) |
 
 ## What it touches
 
 - **Programs:** `hc machine ls` (every 15 s), `hc machine add` / `hc machine rm` when you connect or disconnect a session in the Sessions window, and one `sh` script per machine (over `exec`, while that window is open) that lists `~/.local/state/herdr-core/*` and checks each session's socket with `lsof`. Machine Stats, only while its window is open: one `sh` script per computer every 5 s (`top`/`vm_stat`/`sysctl` on macOS, `/proc` on Linux, `df`, `ps`). It never runs an hc command against a session by name: hc starts a core for any session it is asked about.
 - **Spaces list** (`session-spaces`, as Herdr's own): `git status` / `git rev-parse` in each space's folder on its machine when it could have changed, and every 60 s while the window is in front. When a space is named after an issue: `sh -lc` once to read `LINEAR_API_KEY`, else the credential files of herdr-linear and the Linear mod (`~/.config/herdr/plugins/config/jh.linear/credentials`, `~/.config/herdr-linear/credentials`).
 - **Files:** those credential files, read only. Pictures you give a tile: `mods/machine-switch/icons/user/` (`sips` crops them on macOS; `osascript` reads a pasted one). Otherwise only the app's shared state: `machine.view`, `machine.prefs`, `machine-rail.update`, `machine-rail.core`, `machine-stats.lang`, `space.colors` (`#7c818b` means no color), `space.later`, `linear.states`.
+- **Orders** (only with the Claude mod installed). The Claude mod: one Haiku call per message you send (your message, the open orders and the last few turns, to split it into orders), through Claude Code's own model access; the ledger in `~/.claude/orders/<session>.json` (and a `.inbox` beside it for what you do in the window), and in Claude Code's own session store; `herdr-app do mod.open --name orders` when you click its band. It reads `HC_TERMINAL_ID` and `HC_TERMINAL_SOCKET` to tell which Herdr terminal it runs in. The Herdr side: one `python3` script on the viewed machine every 5 s for the Agents list's bars, and every 2.5 s while the ledger window is open (that one also deletes ledgers untouched for 14 days).
 - **Network:** with a Linear key, `api.linear.app` (one request for all spaces' issues, every 90 s or when they change). Every 6 hours at most, one GET to `releases.herdr.dev/core/latest.json` (the newest hc). At most once a day, one GET to `api.github.com/repos/jenthous/herdr-machine-rail/releases/latest` (no token, nothing about you).
 
 `mods/session-agents` is a `mod.clone` of Herdr's `agents` (0.1.x) with a filter added. `mods/session-spaces` and `mods/space-menu` are copies of [herdr-app-session-spaces](https://github.com/jenthous/herdr-app-session-spaces) (clones of Herdr's `spaces` and `menu`), kept here so this layout needs nothing else; `scripts/sync.sh` refreshes them. The cloned code stays under Herdr's terms.

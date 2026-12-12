@@ -1,0 +1,1 @@
+{ "place": "none", "title": "지시 장부", "overlay": { "kind": "window", "key": "orders", "width": 620, "height": 540 }, "palette": [{ "title": "지시 장부: 이 세션에 시킨 것", "command": "mod.open", "args": { "name": "orders" }, "words": "orders todo 지시 장부 할일" }] }

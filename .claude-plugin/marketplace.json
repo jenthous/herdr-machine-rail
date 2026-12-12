@@ -1,0 +1,11 @@
+{
+  "name": "herdr-machine-rail",
+  "owner": { "name": "jenthous" },
+  "plugins": [
+    {
+      "name": "orders",
+      "source": "./claude/orders",
+      "description": "지시 장부: 사용자가 보낸 지시를 자동으로 적고, Claude가 놓치지 않게 매 턴 상기시키고, 완료는 근거와 함께 표시한다"
+    }
+  ]
+}

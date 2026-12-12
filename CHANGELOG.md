@@ -2,6 +2,10 @@
 
 The update window in the app shows the release notes of the newest release; they are written from this file.
 
+## Unreleased
+
+- **Orders (지시 장부) in the box:** the Claude Code mod (`claude/orders`, installed with `/plugin install orders --marketplace jenthous/herdr-machine-rail`) and its Herdr window (`mods/orders`, `⌘⇧J`) now ship here. It writes down what you ask a Claude session, splits each message into orders, reminds Claude of the open ones, and takes a finished one only with a note; the Agents list's bars read its ledger. Writing again confirms what Claude finished, and open orders over 3 days old are put away.
+
 ## v0.5.4
 
 - **Later (나중에 하기):** right-click a space → "나중에 하기" to put it off. It moves to the bottom of the spaces list under a "나중에" line, dimmed, its state in grey, with how long it has waited (`1h` at least, from a day on `1d`). Its agents go last in the agents list (and in `agent.next`), and it stops raising the rail's counts and the session chips' dots. It comes back by itself when a new chat starts there (an agent in it starts working again, or a new agent starts in it), or with "지금 하기" in the same menu.
