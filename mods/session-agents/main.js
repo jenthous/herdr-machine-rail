@@ -58,7 +58,8 @@ const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[
 // Each live orders ledger on a machine, as its progress through one message: the
 // orders of the oldest message with any still open (one message's orders share `at`),
 // and how many later messages still have open ones (+N), as the Claude prompt band
-// counts. Ledgers with nothing open are left out. One small python run per refresh, on the viewed machine only.
+// counts. Ledgers with nothing open are left out, and so are open orders over 3 days
+// old (the orders mod drops them). One small python run per refresh, on the viewed machine only.
 const LEDGERS = `
 import glob, json, os, time
 out = []
@@ -70,7 +71,9 @@ for f in glob.glob(os.path.expanduser("~/.claude/orders/*.json")):
         continue
     if d.get("ended") or not d.get("term"): continue
     live = [o for o in d.get("orders", []) if o.get("state") != "dropped"]
-    opened = [o for o in live if o.get("state") == "open"]
+    # Open orders over 3 days old are put away by the orders mod at its next prompt.
+    cut = time.time() * 1000 - 3 * 86400000
+    opened = [o for o in live if o.get("state") == "open" and o.get("at", 0) >= cut]
     if not opened: continue
     at = min(o.get("at", 0) for o in opened)
     batch = [o for o in live if o.get("at", 0) == at]

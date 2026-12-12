@@ -4,7 +4,7 @@ The update window in the app shows the release notes of the newest release; they
 
 ## Unreleased
 
-- **Orders progress under an agent:** a Claude session that uses the orders Claude mod shows, under its row in the agents list, how far it is through your message: `▰▰▱▱▱ 1/3` counts the orders of the oldest message with any still open, `+2` says two later messages still have open ones, then the next order. The Claude prompt band counts the same way, and the line goes away when none is open. The ledger (`~/.claude/orders/<session>.json`) is read on the viewed machine every 5 s; without the orders mod nothing changes.
+- **Orders progress under an agent:** a Claude session that uses the orders Claude mod shows, under its row in the agents list, how far it is through your message: `▰▰▱▱▱ 1/3` counts the orders of the oldest message with any still open, `+2` says two later messages still have open ones, then the next order. The Claude prompt band counts the same way, and the line goes away when none is open. Open orders over 3 days old are left out (the orders mod puts them away). The ledger (`~/.claude/orders/<session>.json`) is read on the viewed machine every 5 s; without the orders mod nothing changes.
 
 ## v0.5.4
 
