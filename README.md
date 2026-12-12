@@ -44,13 +44,22 @@ The Machine Stats window also has its own switch (`EN`/`한`, or `l`); what you 
 
 Or ask the agent in your Herdr terminal: *"add herdr.dev/layouts/jenthous/herdr-machine-rail"*.
 
-**Orders (optional, Claude Code 2.1.275 or later).** The Herdr side (`mods/orders`, `⌘⇧J`) comes with the steps above; the Claude side installs at the prompt of a Claude Code session:
+**Orders (optional, Claude Code 2.1.275 or later).** The Herdr side (`mods/orders`, `⌘⇧J`) comes with the steps above and does nothing on its own; the Claude side is a Claude Code mod. To install it yourself, at the prompt of a Claude Code session:
 
 ```
 /plugin install orders --marketplace jenthous/herdr-machine-rail
 ```
 
 Answer `y` to add the marketplace, pick a scope, then `/reload-plugins`. Without it the Agents list shows no bars and nothing else changes.
+
+### For the agent installing or updating this
+
+After the Herdr steps, ask the person whether they also want the **orders** Claude Code mod, and install it only on a yes. Say in a sentence what it is: it writes down what they ask a Claude session to do, splits each message into orders with one small Haiku call per message, reminds Claude of the open ones, and shows progress above the Claude prompt and under that session in the Agents list (Korean only for now).
+
+- **Already there?** Skip the question when `claude plugin list` shows `orders`, or when another copy is loaded from a folder (an `orders` plugin directory named in `CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json`): a second copy would run every hook twice.
+- **Yes:** `claude plugin marketplace add jenthous/herdr-machine-rail`, then `claude plugin install orders@herdr-machine-rail`. Then tell the person to run `/reload-plugins` in their open Claude sessions (new sessions load it by themselves).
+- **No:** leave it; nothing else depends on it. Later updates don't ask again (only the one that first brings it, below).
+- **Updating:** when it was installed from this marketplace, `claude plugin marketplace update herdr-machine-rail` and `claude plugin update orders@herdr-machine-rail`, then the same `/reload-plugins` note. When an update brings the orders mod for the first time (v0.5.5) and it isn't there, ask once as above.
 
 ## Keys
 
