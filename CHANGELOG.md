@@ -2,7 +2,7 @@
 
 The update window in the app shows the release notes of the newest release; they are written from this file.
 
-## Unreleased
+## v0.5.5
 
 - **Orders (지시 장부) in the box:** the Claude Code mod (`claude/orders`, installed with `/plugin install orders --marketplace jenthous/herdr-machine-rail`) and its Herdr window (`mods/orders`, `⌘⇧J`) now ship here. It writes down what you ask a Claude session, splits each message into orders, reminds Claude of the open ones, and takes a finished one only with a note; the Agents list's bars read its ledger. Writing again confirms what Claude finished, and open orders over 3 days old are put away.
 
