@@ -5,9 +5,11 @@
 // beside the focused terminal, and other sessions there that still have orders.
 // What the person does here goes back as one JSON line in <session>.inbox, which the
 // Claude mod reads within a couple of seconds (done, ok, drop, reopen, again).
+// A search box (/) filters this session's orders by their text and Claude's note,
+// dropped ones included (shown dimmed, with why), whatever the tab.
 // Opened with mod.open:orders (keys.json: cmd-shift-j) or the Claude band / /orders.
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle, InputState, Input } from "gpui-base";
 import { hc, exec, theme, props, closeOverlay, focused, run, readTextFile, appHome, checking, panes, terminals } from "herdr";
 
 const REFRESH_MS = 2500;
@@ -36,6 +38,12 @@ export default class Orders extends View {
     this.handle = cx.focus_handle();
     this.handle.focus();
     this.scroll = ScrollHandle.new();
+    this.search = InputState.new({ placeholder: "지시·메모 검색" });
+    this.typing = false;
+    this.search.on("change", (_e, cx) => { this.cursor = null; cx.notify(); });
+    this.search.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
+    this.search.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
+    this.search.on("submit", (_e, cx) => { this.search.blur(); this.handle.focus(); cx.notify(); });
     cx.spawn(async (cx) => {
       this.src = (await readTextFile(`${appHome()}/mods/orders/ledgers.py`)) ?? "";
       if (checking()) return;
@@ -153,8 +161,12 @@ export default class Orders extends View {
     if (s === "open") return div().size(14).rounded(7).border_1().border_color(t.working);
     if (s === "claimed") return div().size(14).rounded(7).border_1().border_color(t.accent).flex().items_center().justify_center()
       .child(div().size(6).rounded(3).bg(t.accent));
+    if (s === "dropped") return div().size(14).rounded(7).border_1().border_color(t.dim).flex().items_center().justify_center()
+      .text_size(9).text_color(t.dim).child("×");
     return div().size(14).rounded(7).bg(t.done).flex().items_center().justify_center().text_size(9).text_color("#ffffff").child("✓");
   }
+
+  query() { return (this.search?.value() ?? "").trim().toLowerCase(); }
 
   row(t, l, o) {
     const s = this.stateOf(l, o);
@@ -171,7 +183,7 @@ export default class Orders extends View {
           .on_click((_e, cx) => { cx.stop_propagation(); this.primary(l, o, cx); }).tooltip(tip).child(this.mark(t, s)))
         .child(div().flex_none().w(18).pt(1).text_size(10.5).text_color(t.dim).child(String(o.id)))
         .child(div().flex_1().min_w(0).text_size(13)
-          .text_color(s === "done" ? t.dim : t.foreground).when(s === "done", (el) => el.line_through()).child(o.text))
+          .text_color(s === "done" || s === "dropped" ? t.dim : t.foreground).when(s === "done", (el) => el.line_through()).child(o.text))
         .when(Boolean(o.to), (el) => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(9).bg(t.raised)
           .text_size(10.5).text_color(t.muted).child(`→ ${o.to}`)))
         .child(div().flex_none().w(40).pt(1).text_right().text_size(10.5).text_color(t.dim).child(when(o.at)))
@@ -180,7 +192,7 @@ export default class Orders extends View {
           .when(s === "done", (el) => el.child(small(`ro-${o.id}`, "↺", "되돌리기 (R)", (cx) => this.again(l, o, cx))))
           .child(small(`dr-${o.id}`, "✕", "지우기 (X)", (cx) => this.send(l, o, "drop", "dropped", cx)))))
       .when(Boolean(o.note) && s !== "open", (el) => el.child(div().pl(42).pr(48).text_size(11.5).text_color(t.muted)
-        .child(`Claude: ${o.note}`)));
+        .child(s === "dropped" ? `지운 이유: ${o.note}` : `Claude: ${o.note}`)));
   }
 
   section(t, label, n) {
@@ -213,6 +225,12 @@ export default class Orders extends View {
         .child(h_flex().gap(2).p(2).rounded(8).bg(t.background).border_1().border_color(t.border)
           .children(TABS.map(([v, label]) => tab(v, label))))
         .child(div().text_size(12).text_color(open ? t.working : t.dim).child(open ? `남음 ${open}` : "남은 것 없음"))
+        .child(div().flex_1())
+        .child(h_flex().id("search").w(220).h(26).px(8).gap(6).items_center().rounded(6).bg(t.background).border_1()
+          .border_color(this.typing ? t.accent : t.border).on_mouse_down("left", stop)
+          .child(div().flex_none().text_size(11).text_color(t.dim).child("⌕"))
+          .child(Input.new(this.search).flex_1().h_full().text_size(12).text_color(t.foreground))
+          .when(!this.typing && !this.query(), (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child("/"))))
         .when(wait > 0, (el) => el.child(div().text_size(12).text_color(t.accent).child(`확인 기다림 ${wait}`))));
   }
 
@@ -241,27 +259,30 @@ export default class Orders extends View {
     else if (!this.ledgers) body = this.empty(t, this.error ? `읽지 못했어요: ${this.error}` : "읽는 중…");
     else if (!l) body = this.empty(t, "이 터미널에는 지시 장부가 없어요.\nClaude 세션에 orders mod가 켜져 있으면 첫 지시부터 적혀요.");
     else {
-      const items = l.orders.map((o) => ({ o, s: this.stateOf(l, o) })).filter(({ s }) => s !== "dropped")
-        .filter(({ s }) => (this.tab === "open" ? s === "open" || s === "claimed" : this.tab === "done" ? s === "done" : true))
+      const q = this.query();
+      const hit = (o) => o.text.toLowerCase().includes(q) || (o.note ?? "").toLowerCase().includes(q) || `#${o.id}` === q || String(o.id) === q;
+      const items = l.orders.map((o) => ({ o, s: this.stateOf(l, o) }))
+        .filter(({ o, s }) => (q ? hit(o)
+          : s !== "dropped" && (this.tab === "open" ? s === "open" || s === "claimed" : this.tab === "done" ? s === "done" : true)))
         .sort((a, b) => RANK[a.s] - RANK[b.s] || a.o.id - b.o.id);
       this.shown = items.map((x) => x.o);
       if (!this.shown.some((o) => o.id === this.cursor)) this.cursor = this.shown[0]?.id ?? null;
       const rows = [];
       let last = null;
       for (const { o, s } of items) {
-        const g = s === "open" ? "남은 것" : s === "claimed" ? "Claude가 끝냈다고 함 · 확인해 주세요" : "끝난 것";
-        if (g !== last && (this.tab === "all" || s === "claimed")) rows.push(this.section(t, g, items.filter((x) => x.s === s).length));
+        const g = s === "open" ? "남은 것" : s === "claimed" ? "Claude가 끝냈다고 함 · 확인해 주세요" : s === "dropped" ? "지운 것" : "끝난 것";
+        if (g !== last && (q || this.tab === "all" || s === "claimed")) rows.push(this.section(t, g, items.filter((x) => x.s === s).length));
         last = g;
         rows.push(this.row(t, l, o));
       }
       body = rows.length
         ? div().id(`ord-${this.tab}`).flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll).px(8).py(6).children(rows)
-        : this.empty(t, this.tab === "open" ? "남은 지시가 없어요." : "없어요.");
+        : this.empty(t, q ? `"${q}"에 맞는 지시가 없어요.` : this.tab === "open" ? "남은 지시가 없어요." : "없어요.");
     }
     return root.child(this.header(t, l)).child(body)
       .when(others.length > 0, (el) => el.child(this.othersBar(t, others)))
       .child(h_flex().flex_none().px(16).h(28).items_center().border_t(1).border_color(t.border).text_size(11).text_color(t.dim)
-        .child("Space 완료·확인 · R 다시 · X 지우기 · Tab 보기 · Enter 세션으로 · Esc 닫기"));
+        .child(this.typing ? "Enter 목록으로 · Esc 검색 지우기" : "/ 검색 · Space 완료·확인 · R 다시 · X 지우기 · Tab 보기 · Enter 세션으로 · Esc 닫기"));
   }
 
   empty(t, text) {
@@ -270,6 +291,19 @@ export default class Orders extends View {
 
   key(e, cx) {
     const k = e.key, mods = e.modifiers ?? {};
+    // Typing in the search box: letters are the query, not commands.
+    if (this.typing) {
+      if (k === "escape") {
+        if (this.query()) this.search.set_value("");
+        else { this.search.blur(); this.handle.focus(); }
+        cx.notify();
+        return cx.stop_propagation();
+      }
+      if (k === "down") { this.search.blur(); this.handle.focus(); cx.notify(); return cx.stop_propagation(); }
+      return;
+    }
+    if (k === "/" && !mods.platform && !mods.control) { this.search.focus(); return cx.stop_propagation(); }
+    if (k === "escape" && this.query()) { this.search.set_value(""); cx.notify(); return cx.stop_propagation(); }
     if (k === "escape") { if (this.pick) { this.pick = null; cx.notify(); } else this.close(); return cx.stop_propagation(); }
     if (mods.platform || mods.control) return;
     const l = this.current(), list = this.shown ?? [];
