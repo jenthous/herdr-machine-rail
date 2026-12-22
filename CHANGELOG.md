@@ -4,6 +4,7 @@ The update window in the app shows the release notes of the newest release; they
 
 ## Unreleased
 
+- **Hide a default session:** another computer's default session (no `--session`) can't be disconnected, so now it can be hidden: "숨기기"/"보이기" on its card in the Sessions window (`⌘⇧S`). Hidden, its chip leaves the header and it stops counting on the tile; it still shows while you're on it. Only beside another session, so a computer is never left without one.
 - **Orders window search:** `/` (or click the box) filters the session's orders by their text and Claude's note, whatever the tab; dropped ones show up too, dimmed, with why they went (`3일 지나 자동 정리`). `Esc` clears it, `Enter` or `↓` goes back to the list.
 
 ## v0.5.5

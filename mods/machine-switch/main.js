@@ -12,6 +12,10 @@
 // Names, colors and order are the person's, kept in shared "machine.prefs"
 // (display only: `hc machine rename` would change terminal addresses).
 // Right-click a tile or chip for its menu; drag to reorder.
+// Another computer's default session (no `--session`) can't be disconnected, so it
+// can be hidden instead: its chip leaves the header and stops counting on the
+// tile (shared "machine.prefs".hidden, set in the Sessions window). Hidden, it
+// still shows while it is the one being viewed.
 //
 // props.style: "rail" (the tiles) or "chips" (the header beside them).
 // props.menu: { kind: "group" | "session", key, group? } — the right-click menu.
@@ -85,7 +89,7 @@ const sKey = (name) => `s:${name ?? LOCAL}`;
 
 function prefs() {
   const p = shared("machine.prefs") ?? {};
-  return { order: p.order ?? [], sessionOrder: p.sessionOrder ?? {}, alias: p.alias ?? {}, color: p.color ?? {}, icon: p.icon ?? {} };
+  return { order: p.order ?? [], sessionOrder: p.sessionOrder ?? {}, alias: p.alias ?? {}, color: p.color ?? {}, icon: p.icon ?? {}, hidden: p.hidden ?? {} };
 }
 function setPrefs(change) {
   const p = prefs();
@@ -199,18 +203,34 @@ export default class MachineSwitch extends View {
     });
     remote.sort((a, b) => a.base.localeCompare(b.base));
     const all = [{ key: LOCAL, base: T("local"), list: [{ name: null, session: null, state: "connected", version: this.localVersion }] }, ...remote];
-    return ordered(all, p.order, (g) => g.key).map((g) => ({
-      key: g.key,
-      label: p.alias[gKey(g.key)] || g.base,
-      color: p.color[gKey(g.key)] ?? null,
-      outdated: behind(g.list, latestCore()),
-      sessions: ordered(
-        g.list.map((m) => ({ name: m.name, label: p.alias[sKey(m.name)] || (m.session ?? T("defaultSession")), color: p.color[sKey(m.name)] ?? null, state: m.state })),
+    const view = this.view();
+    return ordered(all, p.order, (g) => g.key).map((g) => {
+      const every = ordered(
+        g.list.map((m) => ({
+          name: m.name,
+          label: p.alias[sKey(m.name)] || (m.session ?? T("defaultSession")),
+          color: p.color[sKey(m.name)] ?? null,
+          state: m.state,
+          isDefault: m.session == null,
+          hidden: Boolean(p.hidden[sKey(m.name)]),
+        })),
         p.sessionOrder[g.key] ?? [],
         (s) => s.name ?? LOCAL,
-      ),
-    }));
+      );
+      // Hidden ones go, unless being viewed; never all of them.
+      const shown = every.filter((s) => !s.hidden || s.name === view);
+      return {
+        key: g.key,
+        label: p.alias[gKey(g.key)] || g.base,
+        color: p.color[gKey(g.key)] ?? null,
+        outdated: behind(g.list, latestCore()),
+        all: every,
+        sessions: shown.length ? shown : every,
+      };
+    });
   }
+
+
 
   view() {
     return shared("machine.view") ?? null;
@@ -428,7 +448,7 @@ export default class MachineSwitch extends View {
 
   chips(t, current) {
     const view = this.view();
-    const ids = current.sessions.map((s) => s.name ?? LOCAL);
+    const ids = current.all.map((s) => s.name ?? LOCAL);
     return h_flex()
       .id("ms-chips")
       .flex_none()
@@ -459,7 +479,7 @@ export default class MachineSwitch extends View {
             .cursor_pointer()
             .when(on, (el) => el.bg(t.selected).text_color(t.foreground))
             .when(!on, (el) => el.text_color(t.muted).hover((x) => x.bg(t.hover)))
-            .when(away, (el) => el.opacity(0.55))
+            .when(away || s.hidden, (el) => el.opacity(0.55))
             .when(dropping, (el) => el.border_1().border_color(t.accent))
             .on_mouse_down("right", () => this.openMenu({ kind: "session", key: id, group: current.key }))
             .when(Boolean(fill), (el) => el.child(div().flex_none().size(7).rounded(4).bg(fill)))
@@ -579,15 +599,14 @@ export default class MachineSwitch extends View {
   move(step) {
     const m = props().menu;
     const groups = this.groups();
-    const ids = m.kind === "group"
-      ? groups.map((g) => g.key)
-      : (groups.find((x) => x.key === m.group)?.sessions ?? []).map((s) => s.name ?? LOCAL);
+    const g = groups.find((x) => x.key === m.group);
+    const ids = m.kind === "group" ? groups.map((g) => g.key) : (g?.sessions ?? []).map((s) => s.name ?? LOCAL);
     const i = ids.indexOf(m.key);
     const j = i + step;
     if (i < 0 || j < 0 || j >= ids.length) return;
     setPrefs((p) => {
       if (m.kind === "group") p.order = moved(ids, m.key, ids[j]);
-      else p.sessionOrder[m.group] = moved(ids, m.key, ids[j]);
+      else p.sessionOrder[m.group] = moved(g.all.map((s) => s.name ?? LOCAL), m.key, ids[j]);
     });
   }
 
@@ -614,7 +633,7 @@ export default class MachineSwitch extends View {
     const key = this.prefKey();
     const color = prefs().color[key] ?? null;
     const g = this.groups().find((x) => x.key === (group ? m.key : m.group));
-    const title = group ? g?.label : g?.sessions.find((s) => (s.name ?? LOCAL) === m.key)?.label;
+    const title = group ? g?.label : g?.all.find((s) => (s.name ?? LOCAL) === m.key)?.label;
     const close = () => closeOverlay(props().overlay);
     return v_flex()
       .id("ms-menu")

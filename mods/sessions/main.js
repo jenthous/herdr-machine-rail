@@ -10,7 +10,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { hc, theme, props, closeOverlay, spaces, run, nextCommand } from "herdr";
+import { hc, theme, props, closeOverlay, spaces, run, nextCommand, shared, setShared } from "herdr";
 import { probe, entryName, validSession } from "./probe.js";
 import { T, detectLanguage } from "./i18n.js";
 
@@ -20,6 +20,18 @@ const MAX_CHIPS = 12; // spaces shown before "+N more"
 const MONO = "JetBrains Mono";
 // Running sessions and reachable computers: the theme's green.
 const live = (t) => t.ansi2 ?? t.done;
+
+// A computer's default session can't be disconnected; the rail can hide it
+// instead (shared "machine.prefs".hidden, keyed like machine-switch: "s:<entry>").
+const hiddenKey = (entry) => `s:${entry.name}`;
+const isHidden = (entry) => Boolean(shared("machine.prefs")?.hidden?.[hiddenKey(entry)]);
+function setHidden(entry, hide) {
+  const p = { ...(shared("machine.prefs") ?? {}) };
+  p.hidden = { ...(p.hidden ?? {}) };
+  if (hide) p.hidden[hiddenKey(entry)] = true;
+  else delete p.hidden[hiddenKey(entry)];
+  setShared("machine.prefs", p);
+}
 
 const stop = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
 
@@ -526,6 +538,9 @@ export default class Sessions extends View {
     const state = entry.name ? this.states?.[entry.name] : null;
     const removable = entry.session != null;
     const showRemove = removable && (armed || this.hovered === k);
+    // Another computer's default session, beside one of its other sessions: hide or show.
+    const hideable = !g.local && entry.name != null && entry.session == null && g.entries.length > 1;
+    const hidden = hideable && isHidden(entry);
     return v_flex()
       .id(`ss-card-${k}`)
       .flex_none()
@@ -551,6 +566,7 @@ export default class Sessions extends View {
           .child(this.liveDot(t, s.running))
           .child(div().flex_none().text_size(13.5).font_semibold().text_color(t.foreground).child(s.name === "default" ? T("defaultLabel") : s.name))
           .when(s.name === "default", (el) => el.child(this.tag(t, T("defaultTag"))))
+          .when(hidden, (el) => el.child(this.tag(t, T("hiddenTag"))))
           .child(
             h_flex().flex_none().gap(3).items_center().text_size(11.5).text_color(t.dim)
               .when(s.running, (el) => el.child(svg(I("terminal")).size(11)).child(String(s.live)))
@@ -567,6 +583,8 @@ export default class Sessions extends View {
               .when(Boolean(state && state !== "connected"), (el) => el.child(div().flex_none().text_size(11).text_color(t.blocked).child(`· ${state}`))),
           )
           .when(Boolean(busy), (el) => el.child(this.busyLabel(t, busy)))
+          .when(!busy && hideable && (hidden || this.hovered === k), (el) =>
+            el.child(this.button(t, `ss-hide-${k}`, hidden ? T("unhideDefault") : T("hideDefault"), (cx) => { setHidden(entry, !hidden); cx.notify(); }, { ghost: true })))
           .when(!busy && showRemove, (el) =>
             el.when(armed, (el) => el.child(this.button(t, `ss-cancel-${k}`, T("cancel"), (cx) => { this.armed = null; cx.notify(); }, { ghost: true })))
               .child(this.button(t, `ss-rm-${k}`, armed ? T("confirmDisconnect") : T("disconnect"), (cx) => this.disconnect(g, s.name, entry, cx), { ghost: true, danger: armed, icon: "unlink" })),
