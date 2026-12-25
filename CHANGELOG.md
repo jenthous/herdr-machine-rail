@@ -2,9 +2,10 @@
 
 The update window in the app shows the release notes of the newest release; they are written from this file.
 
-## Unreleased
+## v0.5.7
 
 - **Two users, one computer:** a computer reached as two users (two machine entries with the same host, like `hermes-linux` and `hermes-temp-user`) had two chips both called "기본". Each now shows its entry name; right-click a chip → 이름 바꾸기 to call it something else.
+- **Sessions window, two users:** such a computer now lists each user on its own (`hermes-linux`, `hermes-temp-user`), with that user's sessions; before, the second user's default session didn't show. Its default session can be hidden there while the computer has another entry.
 
 ## v0.5.6
 
