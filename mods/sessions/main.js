@@ -81,9 +81,18 @@ export default class Sessions extends View {
 
   // Computers: this one, then one per host among the machine entries.
   groups() {
+    // One computer reached as two users (same host, two targets: hermes-linux and
+    // hermes-temp-user) is two lists here: each user has its own hc sessions.
+    const targets = new Map();
+    for (const m of this.entries) {
+      const h = m.host || m.target || m.name;
+      if (!targets.has(h)) targets.set(h, new Set());
+      targets.get(h).add(m.target || m.name);
+    }
     const byHost = new Map();
     for (const m of this.entries) {
-      const key = m.host || m.target || m.name;
+      const h = m.host || m.target || m.name;
+      const key = targets.get(h).size > 1 ? `${h}@${m.target || m.name}` : h;
       if (!byHost.has(key)) byHost.set(key, { key, host: m.host, entries: [] });
       byHost.get(key).entries.push(m);
     }
@@ -539,7 +548,9 @@ export default class Sessions extends View {
     const removable = entry.session != null;
     const showRemove = removable && (armed || this.hovered === k);
     // Another computer's default session, beside one of its other sessions: hide or show.
-    const hideable = !g.local && entry.name != null && entry.session == null && g.entries.length > 1;
+    // Its rail tile is per host, so another user's entries on that computer count too.
+    const hideable = !g.local && entry.name != null && entry.session == null
+      && this.entries.filter((m) => (m.host || m.target || m.name) === (entry.host || entry.target || entry.name)).length > 1;
     const hidden = hideable && isHidden(entry);
     return v_flex()
       .id(`ss-card-${k}`)
