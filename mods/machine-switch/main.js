@@ -12,6 +12,8 @@
 // Names, colors and order are the person's, kept in shared "machine.prefs"
 // (display only: `hc machine rename` would change terminal addresses).
 // Right-click a tile or chip for its menu; drag to reorder.
+// A computer reached as two users (two entries, one host) has two default sessions;
+// their chips take their entry names ("hermes-temp-user") until renamed.
 // Another computer's default session (no `--session`) can't be disconnected, so it
 // can be hidden instead: its chip leaves the header and stops counting on the
 // tile (shared "machine.prefs".hidden, set in the Sessions window). Hidden, it
@@ -205,10 +207,12 @@ export default class MachineSwitch extends View {
     const all = [{ key: LOCAL, base: T("local"), list: [{ name: null, session: null, state: "connected", version: this.localVersion }] }, ...remote];
     const view = this.view();
     return ordered(all, p.order, (g) => g.key).map((g) => {
+      // Two users on one computer give it two default sessions: name each after its entry.
+      const defaults = g.list.filter((m) => m.session == null).length;
       const every = ordered(
         g.list.map((m) => ({
           name: m.name,
-          label: p.alias[sKey(m.name)] || (m.session ?? T("defaultSession")),
+          label: p.alias[sKey(m.name)] || (m.session ?? (defaults > 1 && m.name ? m.name : T("defaultSession"))),
           color: p.color[sKey(m.name)] ?? null,
           state: m.state,
           isDefault: m.session == null,

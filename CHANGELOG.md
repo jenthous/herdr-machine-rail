@@ -2,6 +2,10 @@
 
 The update window in the app shows the release notes of the newest release; they are written from this file.
 
+## Unreleased
+
+- **Two users, one computer:** a computer reached as two users (two machine entries with the same host, like `hermes-linux` and `hermes-temp-user`) had two chips both called "기본". Each now shows its entry name; right-click a chip → 이름 바꾸기 to call it something else.
+
 ## v0.5.6
 
 - **Hide a default session:** another computer's default session (no `--session`) can't be disconnected, so now it can be hidden: "숨기기"/"보이기" on its card in the Sessions window (`⌘⇧S`). Hidden, its chip leaves the header and it stops counting on the tile; it still shows while you're on it. Only beside another session, so a computer is never left without one.
